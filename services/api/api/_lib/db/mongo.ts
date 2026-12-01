@@ -15,13 +15,17 @@ declare global {
     var _mongoIndexesEnsured: boolean | undefined; 
 }
 
-export async function getDb() {
+export async function getMongoClient() {
     if (!global._mongoClientPromise) {
         const client = new MongoClient(uri);
         global._mongoClientPromise = client.connect();
     }
-    const client = await global._mongoClientPromise;
-    return client.db(dbName)
+    return await global._mongoClientPromise;
+}
+
+export async function getDb() {
+   const client = await getMongoClient(); 
+  return client.db(dbName)
 }
 
 

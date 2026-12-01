@@ -8,7 +8,7 @@ import { executeOrder } from "../trading/orderExecution";
 import { getPositionBySymbol, type PositionDoc } from "../trading/position";
 import { parseSymbol } from "../market/symbol";
 import { getDb } from "../db/mongo";
-import { buildOrderDoc, getOrdersByUser } from "../trading/order";
+import { buildOrderDoc, getGtcExpiry, getOrdersByUser } from "../trading/order";
 import { buildActivityDoc } from "../trading/activities";
 import type { OrderDoc } from "../trading/order";
 import type { ActivityDoc, ActivityType } from "../trading/activities";
@@ -157,6 +157,10 @@ export async function submitOrderHandler(req: VercelRequest, res: VercelResponse
       limitPrice: type === "limit" ? limitPriceNumber : null,
       status,
       executionPrice,
+      // Temporary defaults until the submit rewrite (Step 3) adds the expiry choice
+      timeInForce: "gtc",
+      expiresAt: getGtcExpiry(now),
+      reservedCash: type === "limit" ? qtyNumber * limitPriceNumber : 0,
       now,
     });
 

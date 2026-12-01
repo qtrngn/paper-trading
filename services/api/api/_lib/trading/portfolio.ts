@@ -2,6 +2,7 @@ import { getStockSnapshots } from '../market/snapshot';
 import { getAssetNames } from '../market/assets';
 import { getOrCreateAccount } from './account';
 import { getPositionsByUser, type PositionDoc } from './position';
+import { getReservedCash } from './reservations';
 
 export type PortfolioPosition = {
   symbol: string;
@@ -56,7 +57,8 @@ export function buildPortfolioPosition(position: PositionDoc, currentPrice: numb
   };
 }
 
-export function buildPortfolioSummary(cash: number, positions: PortfolioPosition[]): PortfolioSummary {
+// reservedCash: cash held by pending buy orders, so it can't be spent twice
+export function buildPortfolioSummary(cash: number, positions: PortfolioPosition[], reservedCash: number): PortfolioSummary {
   const hasUnavailablePrices = positions.some((position) => position.marketValue === null);
   const marketValue = hasUnavailablePrices ? null : positions.reduce((total, position) => total + (position.marketValue ?? 0), 0);
   const costBasis = positions.reduce((total, position) => total + position.costBasis, 0);
@@ -65,7 +67,7 @@ export function buildPortfolioSummary(cash: number, positions: PortfolioPosition
   const unrealizedProfitLossPercent = unrealizedProfitLoss === null ? null : costBasis === 0 ? 0 : (unrealizedProfitLoss / costBasis) * 100;
   return {
     cash,
-    buyingPower: cash,
+    buyingPower: Math.max(0, cash - reservedCash),
     marketValue,
     equity,
     costBasis,
@@ -75,13 +77,17 @@ export function buildPortfolioSummary(cash: number, positions: PortfolioPosition
 }
 
 export async function getPortfolio(uid: string): Promise<Portfolio> {
-  const [account, storedPositions] = await Promise.all([getOrCreateAccount(uid), getPositionsByUser(uid)]);
+  const [account, storedPositions, reservedCash] = await Promise.all([
+    getOrCreateAccount(uid),
+    getPositionsByUser(uid),
+    getReservedCash(uid),
+  ]);
   const symbols = storedPositions.map((position) => position.symbol);
   const [snapshots, names] = await Promise.all([getStockSnapshots(symbols), getAssetNames(symbols)]);
   const positions = storedPositions.map((position) => {
     const currentPrice = snapshots[position.symbol]?.lastSale ?? null;
     return buildPortfolioPosition(position, currentPrice, names[position.symbol] ?? null);
   });
-  const summary = buildPortfolioSummary(account.cash, positions);
+  const summary = buildPortfolioSummary(account.cash, positions, reservedCash);
   return { summary, positions }; 
 }
